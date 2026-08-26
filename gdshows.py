@@ -15,7 +15,9 @@ Excluded sources, on purpose:
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -266,3 +268,73 @@ def apply_window(shows: list[Show], weeks: int,
     kept = [s for s in shows if s.date and lo <= s.date <= hi]
     held = [s for s in shows if s.date is None]
     return kept, held
+
+
+CSV_COLUMNS = ["band", "date", "raw_date", "venue", "city", "state",
+               "region", "source", "event_url", "distance_mi"]
+
+
+def show_to_dict(show: Show) -> dict:
+    return {
+        "band": show.band,
+        "date": show.date.isoformat() if show.date else None,
+        "raw_date": show.raw_date,
+        "venue": show.venue,
+        "city": show.city,
+        "state": show.state,
+        "region": show.region,
+        "source": show.source,
+        "event_url": show.event_url,
+        "distance_mi": show.distance_mi,
+    }
+
+
+def write_json(shows: list[Show], held: list[Show], path: str,
+               generated_at: dt.datetime) -> None:
+    payload = {
+        "generated_at": generated_at.isoformat(),
+        "count": len(shows),
+        "shows": [show_to_dict(s) for s in shows],
+        "held_for_review": [show_to_dict(s) for s in held],
+    }
+    with open(path, "w") as f:
+        json.dump(payload, f, indent=1)
+
+
+def write_csv(shows: list[Show], path: str) -> None:
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+        w.writeheader()
+        for s in shows:
+            w.writerow(show_to_dict(s))
+
+
+def _ics_escape(text: str) -> str:
+    return (text.replace("\\", "\\\\").replace(";", "\\;")
+                .replace(",", "\\,").replace("\n", "\\n"))
+
+
+def write_ics(shows: list[Show], path: str) -> None:
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0",
+             "PRODID:-//deadshows//gd_shows//EN", "CALSCALE:GREGORIAN",
+             "X-WR-CALNAME:Dead cover shows"]
+    for s in shows:
+        if not s.date:
+            continue
+        uid = hashlib.sha1(repr(dedupe_key(s)).encode()).hexdigest()
+        end = s.date + dt.timedelta(days=1)
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{uid}@deadshows",
+            f"DTSTAMP:{s.date.strftime('%Y%m%d')}T000000Z",
+            f"DTSTART;VALUE=DATE:{s.date.strftime('%Y%m%d')}",
+            f"DTEND;VALUE=DATE:{end.strftime('%Y%m%d')}",
+            f"SUMMARY:{_ics_escape(s.band)} @ {_ics_escape(s.venue)}",
+            f"LOCATION:{_ics_escape(s.city)}\\, {s.state}",
+        ]
+        if s.event_url:
+            lines.append(f"URL:{s.event_url}")
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    with open(path, "w", newline="") as f:
+        f.write("\r\n".join(lines) + "\r\n")
