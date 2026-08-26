@@ -113,6 +113,13 @@ RB_URL = "https://www.therecordbar.com/shows"
 _RB_DATE_RE = re.compile(
     r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}",
     re.IGNORECASE)
+# Live markup (Aug 2026) renders the month and day as separate text nodes
+# ("Aug" then "27") instead of one combined node; match each independently
+# so two adjacent parts can be recombined into a single date string.
+_RB_MONTH_ONLY_RE = re.compile(
+    r"^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?$",
+    re.IGNORECASE)
+_RB_DAY_ONLY_RE = re.compile(r"^\d{1,2}$")
 
 
 def parse_recordbar_html(html: str, today: dt.date) -> list[Show]:
@@ -122,8 +129,17 @@ def parse_recordbar_html(html: str, today: dt.date) -> list[Show]:
         parts = [p.strip() for p in item.get_text("|", strip=True).split("|")
                  if p.strip()]
         date_part = next((p for p in parts if _RB_DATE_RE.search(p)), None)
+        consumed = {date_part} if date_part else set()
+        if date_part is None:
+            for i in range(len(parts) - 1):
+                if (_RB_MONTH_ONLY_RE.match(parts[i])
+                        and _RB_DAY_ONLY_RE.match(parts[i + 1])):
+                    date_part = f"{parts[i]} {parts[i + 1]}"
+                    consumed = {parts[i], parts[i + 1]}
+                    break
         title = next((p for p in parts
-                      if p != date_part and "buy tickets" not in p.lower()), None)
+                      if p not in consumed and "buy tickets" not in p.lower()
+                      and not TIME_RE.fullmatch(p)), None)
         if not date_part or not title:
             continue
         a = item.find("a", href=True)
