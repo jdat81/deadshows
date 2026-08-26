@@ -36,7 +36,7 @@ def test_write_csv(tmp_path):
 def test_write_ics(tmp_path):
     p = tmp_path / "gd_shows.ics"
     write_ics([make()], str(p))
-    text = p.read_text()
+    text = open(p, newline="").read()
     assert "BEGIN:VCALENDAR" in text
     assert "SUMMARY:Jake's Leg @ Broadway Oyster Bar" in text
     assert "DTSTART;VALUE=DATE:20260904" in text
