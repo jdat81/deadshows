@@ -106,3 +106,35 @@ def fetch_knuckleheads(today: dt.date) -> list[Show]:
             break
         page += 1
     return parse_knuckleheads_records(records, today)
+
+
+# recordBar: the Webflow page at /shows. The /calendar and /events paths 404.
+RB_URL = "https://www.therecordbar.com/shows"
+_RB_DATE_RE = re.compile(
+    r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}",
+    re.IGNORECASE)
+
+
+def parse_recordbar_html(html: str, today: dt.date) -> list[Show]:
+    soup = BeautifulSoup(html, "lxml")
+    shows: list[Show] = []
+    for item in soup.select("div.uui-layout88_item"):
+        parts = [p.strip() for p in item.get_text("|", strip=True).split("|")
+                 if p.strip()]
+        date_part = next((p for p in parts if _RB_DATE_RE.search(p)), None)
+        title = next((p for p in parts
+                      if p != date_part and "buy tickets" not in p.lower()), None)
+        if not date_part or not title:
+            continue
+        a = item.find("a", href=True)
+        url = urljoin(RB_URL, a["href"]) if a else None
+        shows.append(Show(band=title, date=parse_show_date(date_part, today),
+                          raw_date=date_part, venue="recordBar",
+                          city="Kansas City", state="MO",
+                          source="recordbar", event_url=url))
+    return shows
+
+
+def fetch_recordbar(today: dt.date) -> list[Show]:
+    resp = http_get(RB_URL)
+    return parse_recordbar_html(resp.text, today)
