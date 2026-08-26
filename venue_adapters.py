@@ -66,3 +66,43 @@ def fetch_directory(states: list[str], today: dt.date) -> list[Show]:
             # An empty or failed state is thin coverage, not a fatal error.
             print(f"directory {state} failed: {exc}", file=sys.stderr)
     return shows
+
+
+# Knuckleheads: use the Etix widget JSON on the tickets subdomain. The
+# main knuckleheadskc.com site returns 503 to bots; do not scrape it.
+KH_URL = "https://tickets.knuckleheadskc.com/include/widgets/events/performancelist.asp"
+KH_HEADERS = {"X-Requested-With": "XMLHttpRequest",
+              "Referer": "https://tickets.knuckleheadskc.com/"}
+
+
+def parse_knuckleheads_records(records: list[dict], today: dt.date) -> list[Show]:
+    shows: list[Show] = []
+    for rec in records:
+        name = (rec.get("Event") or "").strip()
+        raw = (rec.get("PerformanceDateTime") or "").strip()
+        eid = rec.get("EventID")
+        if not name:
+            continue
+        url = (f"https://tickets.knuckleheadskc.com/eventperformances.asp?evt={eid}"
+               if eid else None)
+        shows.append(Show(band=name, date=parse_show_date(raw, today),
+                          raw_date=raw, venue="Knuckleheads",
+                          city="Kansas City", state="MO",
+                          source="knuckleheads", event_url=url))
+    return shows
+
+
+def fetch_knuckleheads(today: dt.date) -> list[Show]:
+    records: list[dict] = []
+    page = 1
+    while True:
+        resp = http_get(KH_URL, params={"action": "perf", "page": page},
+                        headers=KH_HEADERS)
+        data = resp.json()
+        batch = data.get("performance") or []
+        records.extend(batch)
+        total = int(data.get("perfCount") or 0)
+        if not batch or len(records) >= total or page > 40:
+            break
+        page += 1
+    return parse_knuckleheads_records(records, today)
