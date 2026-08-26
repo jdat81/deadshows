@@ -16,7 +16,12 @@ Excluded sources, on purpose:
 from __future__ import annotations
 
 import datetime as dt
+import json
+import math
+import os
 import re
+import sys
+import time
 from dataclasses import dataclass
 
 import requests
@@ -118,3 +123,120 @@ def parse_show_date(raw: str, today: dt.date) -> dt.date | None:
         return dt.date(year, month, day)
     except ValueError:
         return None
+
+
+FULL_STATES = {"MO", "KS", "IA", "NE", "IL", "IN", "OH", "MI",
+               "WI", "MN", "ND", "SD", "OK", "AR"}
+
+# state -> (region label, anchor lat, anchor lon, radius miles)
+ANCHORS = {
+    "CO": ("Denver", 39.7392, -104.9903, 80.0),
+    "NV": ("Vegas", 36.1699, -115.1398, 80.0),
+}
+
+# (city lower, STATE) -> (lat, lon). Covers the Front Range and Vegas
+# Valley cities likely to appear; --geocode handles the rest.
+GAZETTEER = {
+    ("denver", "CO"): (39.7392, -104.9903),
+    ("aurora", "CO"): (39.7294, -104.8319),
+    ("lakewood", "CO"): (39.7047, -105.0814),
+    ("littleton", "CO"): (39.6133, -105.0166),
+    ("englewood", "CO"): (39.6478, -104.9878),
+    ("arvada", "CO"): (39.8028, -105.0875),
+    ("westminster", "CO"): (39.8367, -105.0372),
+    ("thornton", "CO"): (39.8680, -104.9719),
+    ("broomfield", "CO"): (39.9205, -105.0866),
+    ("boulder", "CO"): (40.0150, -105.2705),
+    ("longmont", "CO"): (40.1672, -105.1019),
+    ("golden", "CO"): (39.7555, -105.2211),
+    ("morrison", "CO"): (39.6536, -105.1911),
+    ("centennial", "CO"): (39.5807, -104.8772),
+    ("parker", "CO"): (39.5186, -104.7614),
+    ("castle rock", "CO"): (39.3722, -104.8561),
+    ("wheat ridge", "CO"): (39.7661, -105.0772),
+    ("commerce city", "CO"): (39.8083, -104.9339),
+    ("greeley", "CO"): (40.4233, -104.7091),
+    ("loveland", "CO"): (40.3978, -105.0750),
+    ("fort collins", "CO"): (40.5853, -105.0844),
+    ("colorado springs", "CO"): (38.8339, -104.8214),
+    ("black hawk", "CO"): (39.7961, -105.4917),
+    ("central city", "CO"): (39.8022, -105.5142),
+    ("idaho springs", "CO"): (39.7425, -105.5133),
+    ("nederland", "CO"): (39.9614, -105.5108),
+    ("estes park", "CO"): (40.3772, -105.5217),
+    ("dillon", "CO"): (39.6303, -106.0434),
+    ("breckenridge", "CO"): (39.4817, -106.0384),
+    ("evergreen", "CO"): (39.6333, -105.3172),
+    ("pueblo", "CO"): (38.2544, -104.6091),
+    ("las vegas", "NV"): (36.1699, -115.1398),
+    ("north las vegas", "NV"): (36.1989, -115.1175),
+    ("henderson", "NV"): (36.0397, -114.9819),
+    ("boulder city", "NV"): (35.9789, -114.8319),
+    ("paradise", "NV"): (36.0972, -115.1467),
+    ("spring valley", "NV"): (36.1081, -115.2450),
+    ("enterprise", "NV"): (36.0253, -115.2419),
+    ("summerlin", "NV"): (36.1866, -115.3234),
+    ("mesquite", "NV"): (36.8055, -114.0672),
+    ("pahrump", "NV"): (36.2083, -115.9839),
+    ("primm", "NV"): (35.6119, -115.3878),
+    ("laughlin", "NV"): (35.1678, -114.5728),
+    ("reno", "NV"): (39.5296, -119.8138),
+}
+
+
+def haversine_miles(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 3958.8
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlam / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def geocode_city(city: str, state: str, cache_path: str) -> tuple[float, float] | None:
+    """Nominatim fallback: 1 request per second, cached in a JSON file."""
+    key = f"{city.strip().lower()},{state}"
+    cache: dict = {}
+    if os.path.exists(cache_path):
+        with open(cache_path) as f:
+            cache = json.load(f)
+    if key in cache:
+        val = cache[key]
+        return tuple(val) if val else None
+    try:
+        resp = http_get("https://nominatim.openstreetmap.org/search",
+                        params={"q": f"{city}, {state}, USA",
+                                "format": "json", "limit": 1})
+        time.sleep(1)
+        rows = resp.json()
+        val = (float(rows[0]["lat"]), float(rows[0]["lon"])) if rows else None
+    except Exception as exc:
+        print(f"geocode failed for {key}: {exc}", file=sys.stderr)
+        return None
+    cache[key] = val
+    with open(cache_path, "w") as f:
+        json.dump(cache, f, indent=0)
+    return val
+
+
+def assign_region(show: Show, geocode: bool = False,
+                  cache_path: str = "geocode_cache.json") -> Show | None:
+    state = (show.state or "").strip().upper()
+    if state in FULL_STATES:
+        show.region = "Midwest"
+        return show
+    if state in ANCHORS:
+        label, alat, alon, radius = ANCHORS[state]
+        coords = GAZETTEER.get(((show.city or "").strip().lower(), state))
+        if coords is None and geocode:
+            coords = geocode_city(show.city, state, cache_path)
+        if coords is None:
+            print(f"dropped (no coords): {show.city}, {state}", file=sys.stderr)
+            return None
+        dist = haversine_miles(alat, alon, coords[0], coords[1])
+        if dist > radius:
+            return None
+        show.region = label
+        show.distance_mi = round(dist, 1)
+        return show
+    return None
