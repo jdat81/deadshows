@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dead shows near Kansas City</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f1424;
+    --ink: #efe9dd;
+    --dim: rgba(239, 233, 221, 0.55);
+    --rule: rgba(239, 233, 221, 0.14);
+    --red: #e0392f;
+    --blue: #2f6fe0;
+    --row-hover: rgba(47, 111, 224, 0.10);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 16px/1.5 Barlow, system-ui, sans-serif;
+  }
+  h1, h2 {
+    font-family: "Barlow Semi Condensed", Barlow, system-ui, sans-serif;
+    letter-spacing: 0.01em;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover, a:focus-visible { text-decoration: underline; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 16px 48px; }
+
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  header svg { flex: none; }
+  h1 { font-size: 30px; font-weight: 700; margin: 0; }
+  .sub { color: var(--dim); margin: 2px 0 20px; }
+  .sub a.ics {
+    color: var(--bg);
+    background: var(--red);
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 3px;
+    margin-left: 8px;
+    white-space: nowrap;
+  }
+  .sub a.ics:hover, .sub a.ics:focus-visible { text-decoration: none; filter: brightness(1.1); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .chip {
+    font: 500 14px Barlow, system-ui, sans-serif;
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  .chip[aria-pressed="true"] {
+    border-color: var(--blue);
+    background: var(--blue);
+    color: #fff;
+  }
+  #q {
+    flex: 1 1 160px;
+    min-width: 140px;
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    color: var(--ink);
+    font: 400 14px Barlow, system-ui, sans-serif;
+    padding: 5px 10px;
+  }
+  #q::placeholder { color: var(--dim); }
+  .toggle { color: var(--dim); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .toggle input { accent-color: var(--red); }
+
+  .month { margin-top: 28px; }
+  .month h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--dim);
+    text-transform: none;
+    margin: 0 0 4px;
+    padding-bottom: 4px;
+    border-bottom: 2px solid var(--red);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 88px 1fr auto;
+    gap: 4px 14px;
+    padding: 9px 4px;
+    border-bottom: 1px solid var(--rule);
+    align-items: baseline;
+  }
+  .row:hover { background: var(--row-hover); }
+  .row .date {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .row .past-date { color: var(--dim); font-weight: 400; }
+  .row .band { font-weight: 600; font-size: 17px; }
+  .row .where { color: var(--dim); font-size: 14px; }
+  .row .meta { text-align: right; font-size: 13px; color: var(--dim); white-space: nowrap; }
+  .tag { color: var(--blue); font-weight: 600; }
+  .tag.denver, .tag.vegas { color: var(--red); }
+
+  .empty { color: var(--dim); margin-top: 32px; }
+  footer {
+    margin-top: 48px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    color: var(--dim);
+    font-size: 13px;
+  }
+  #refreshed { margin-top: 8px; }
+
+  @media (max-width: 480px) {
+    .row { grid-template-columns: 64px 1fr; }
+    .row .meta { grid-column: 2; text-align: left; }
+    h1 { font-size: 24px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .chip, .row { transition: background 0.15s ease, border-color 0.15s ease; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg width="26" height="38" viewBox="0 0 26 38" aria-hidden="true">
+      <polygon points="16,0 2,22 11,22 8,38 24,14 14,14" fill="#e0392f"/>
+      <polygon points="15,2 4,20 12,20 9,33 21,15 12,15" fill="#2f6fe0" opacity="0.55"/>
+    </svg>
+    <h1>Dead shows near Kansas City</h1>
+  </header>
+  <p class="sub">Tribute and cover bands across the Midwest, Denver, and Las Vegas.
+    <a class="ics" href="./gd_shows.ics">Subscribe to calendar</a></p>
+
+  <div class="controls" role="group" aria-label="Filters">
+    <button class="chip" data-region="all" aria-pressed="true">All</button>
+    <button class="chip" data-region="Midwest" aria-pressed="false">Midwest</button>
+    <button class="chip" data-region="Denver" aria-pressed="false">Denver</button>
+    <button class="chip" data-region="Vegas" aria-pressed="false">Vegas</button>
+    <button class="chip" data-region="kc" aria-pressed="false">KC venues</button>
+    <input id="q" type="search" placeholder="Search band, venue, city" aria-label="Search shows">
+    <label class="toggle"><input id="past" type="checkbox"> show past shows</label>
+  </div>
+
+  <main id="list" aria-live="polite"></main>
+
+  <footer>
+    <p>KC coverage is thinner than reality: most local bands post shows only to
+    Facebook, which this feed cannot reach. Dates and times change; confirm with
+    the venue before driving.</p>
+    <p id="refreshed"></p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+// SEED keeps the page rendering offline or before the first deploy; the
+// fetch below overrides it whenever gd_shows.json is reachable.
+const SEED = {"generated_at": null, "count": 0, "shows": [], "held_for_review": []};
+
+const KC_SOURCES = new Set(["knuckleheads", "recordbar", "mike_kellys"]);
+const MONTHS = ["January","February","March","April","May","June",
+                "July","August","September","October","November","December"];
+let DATA = SEED;
+const state = { region: "all", q: "", past: false };
+
+function todayISO() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+         "-" + String(d.getDate()).padStart(2, "0");
+}
+
+function matches(show) {
+  if (state.region === "kc") {
+    if (!KC_SOURCES.has(show.source)) return false;
+  } else if (state.region !== "all" && show.region !== state.region) {
+    return false;
+  }
+  if (!state.past && show.date && show.date < todayISO()) return false;
+  if (state.q) {
+    const hay = (show.band + " " + show.venue + " " + show.city).toLowerCase();
+    if (!hay.includes(state.q)) return false;
+  }
+  return true;
+}
+
+function fmtDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const dow = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][dt.getDay()];
+  return dow + " " + MONTHS[m - 1].slice(0, 3) + " " + d;
+}
+
+function render() {
+  const list = document.getElementById("list");
+  list.textContent = "";
+  const shows = (DATA.shows || []).filter(s => s.date).filter(matches);
+  if (!shows.length) {
+    const p = document.createElement("p");
+    p.className = "empty";
+    p.textContent = "No shows match. Try another region or clear the search.";
+    list.appendChild(p);
+  }
+  const today = todayISO();
+  let currentKey = null, monthDiv = null;
+  for (const s of shows) {
+    const key = s.date.slice(0, 7);
+    if (key !== currentKey) {
+      currentKey = key;
+      monthDiv = document.createElement("section");
+      monthDiv.className = "month";
+      const h = document.createElement("h2");
+      const [y, m] = key.split("-").map(Number);
+      h.textContent = MONTHS[m - 1] + " " + y;
+      monthDiv.appendChild(h);
+      list.appendChild(monthDiv);
+    }
+    const row = document.createElement("div");
+    row.className = "row";
+
+    const date = document.createElement("span");
+    date.className = "date" + (s.date < today ? " past-date" : "");
+    date.textContent = fmtDate(s.date);
+    row.appendChild(date);
+
+    const mid = document.createElement("span");
+    const band = document.createElement(s.event_url ? "a" : "span");
+    band.className = "band";
+    band.textContent = s.band;
+    if (s.event_url) { band.href = s.event_url; band.rel = "noopener"; band.target = "_blank"; }
+    mid.appendChild(band);
+    const where = document.createElement("span");
+    where.className = "where";
+    where.textContent = "  " + s.venue + ", " + s.city + ", " + s.state;
+    mid.appendChild(where);
+    row.appendChild(mid);
+
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    const tag = document.createElement("span");
+    tag.className = "tag " + (s.region || "").toLowerCase();
+    tag.textContent = s.region || "";
+    meta.appendChild(tag);
+    if (s.distance_mi != null) {
+      meta.appendChild(document.createTextNode(" " + Math.round(s.distance_mi) + " mi"));
+    }
+    row.appendChild(meta);
+    monthDiv.appendChild(row);
+  }
+  const r = document.getElementById("refreshed");
+  r.textContent = DATA.generated_at
+    ? "Data refreshed " + new Date(DATA.generated_at).toLocaleString()
+    : "Showing embedded seed data; live data not loaded yet.";
+}
+
+document.querySelectorAll(".chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".chip").forEach(b => b.setAttribute("aria-pressed", "false"));
+    btn.setAttribute("aria-pressed", "true");
+    state.region = btn.dataset.region;
+    render();
+  });
+});
+document.getElementById("q").addEventListener("input", e => {
+  state.q = e.target.value.trim().toLowerCase();
+  render();
+});
+document.getElementById("past").addEventListener("change", e => {
+  state.past = e.target.checked;
+  render();
+});
+
+render();
+fetch("./gd_shows.json", { cache: "no-store" })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(d => { DATA = d; render(); })
+  .catch(() => { /* seed stays on screen */ });
+</script>
+</body>
+</html>
