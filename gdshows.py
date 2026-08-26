@@ -418,6 +418,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{name}: {n} kept", file=sys.stderr)
     print(f"total after window: {len(kept)} shows, {len(held)} held",
           file=sys.stderr)
+    if not kept:
+        # A totally failed scrape (every adapter broken, or the window
+        # excludes everything) should fail the Action rather than deploy
+        # empty output files over good ones.
+        return 1
     return 0
 
 

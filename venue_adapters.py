@@ -14,6 +14,13 @@ from bs4 import BeautifulSoup
 from gdshows import Show, TIME_RE, http_get, parse_show_date
 
 DIRECTORY_URL = "http://gratefuldeadtributebands.com/showBandData.php?state={state}"
+# Base for resolving anchor hrefs found in the schedule table (band site,
+# "Gig Info" links). Observed hrefs are already absolute, but this keeps
+# any relative href from resolving against the wrong page.
+DIRECTORY_BASE_URL = "http://gratefuldeadtributebands.com/"
+# Directory band cells can carry a trailing "Gig Info" link glued onto the
+# band name; strip it wherever it survives into the parsed band text.
+_GIG_INFO_SUFFIX_RE = re.compile(r"\s*gig info\s*$", re.IGNORECASE)
 
 
 def _table_header_text(table) -> str:
@@ -39,18 +46,48 @@ def parse_directory_html(html: str, state: str, today: dt.date) -> list[Show]:
 
     shows: list[Show] = []
     for tr in schedule_rows:
-        cells = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
-        if len(cells) < 4:
+        tds = tr.find_all("td")
+        if len(tds) < 4:
             continue
-        band_cell, raw_date, venue, city = cells[0], cells[1], cells[2], cells[3]
-        band = band_cell
-        for kb in sorted(known_bands, key=len, reverse=True):
-            if band_cell.lower().startswith(kb.lower()):
-                band = kb
+        band_td = tds[0]
+        band_cell = band_td.get_text(" ", strip=True)
+        raw_date = tds[1].get_text(" ", strip=True)
+        venue = tds[2].get_text(" ", strip=True)
+        city = tds[3].get_text(" ", strip=True)
+
+        # The band cell can concatenate a band-name anchor with a
+        # venue/address anchor and/or a "Gig Info" anchor. The band name
+        # is always the first anchor's text; only fall back to the
+        # whole-cell text (cleaned via the roster longest-prefix match)
+        # when the cell has no anchor at all.
+        first_anchor = band_td.find("a")
+        if first_anchor is not None:
+            band = first_anchor.get_text(strip=True)
+        else:
+            band = band_cell
+            for kb in sorted(known_bands, key=len, reverse=True):
+                if band_cell.lower().startswith(kb.lower()):
+                    band = kb
+                    break
+        band = _GIG_INFO_SUFFIX_RE.sub("", band).strip()
+
+        event_url = None
+        for a in band_td.find_all("a"):
+            if "gig info" in a.get_text(strip=True).lower():
+                href = a.get("href")
+                if href:
+                    event_url = urljoin(DIRECTORY_BASE_URL, href)
                 break
+
+        # Venue text sometimes repeats the city at the end (address text
+        # glued to the venue name); strip only an exact trailing match.
+        if city and venue.endswith(city):
+            venue = venue[: -len(city)].rstrip()
+
         shows.append(Show(band=band, date=parse_show_date(raw_date, today),
                           raw_date=raw_date, venue=venue, city=city,
-                          state=state, source="directory"))
+                          state=state, source="directory",
+                          event_url=event_url))
     return shows
 
 
@@ -165,9 +202,6 @@ _MK_HEADER_RE = re.compile(
     r"^(january|february|march|april|may|june|july|august|september|october|"
     r"november|december)\s+(\d{4})\s*$", re.IGNORECASE)
 _MK_ROW_RE = re.compile(r"^\s*\w{3}\.?\s+(\d{1,2})/(\d{1,2})\s*-\s*(.+)$")
-_MONTH_NUM = {name: i for i, name in enumerate(
-    ["january", "february", "march", "april", "may", "june", "july",
-     "august", "september", "october", "november", "december"], start=1)}
 
 KCLIVE_URL = "https://kclive411.com/"
 _KCLIVE_RE = re.compile(
