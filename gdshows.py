@@ -240,3 +240,29 @@ def assign_region(show: Show, geocode: bool = False,
         show.distance_mi = round(dist, 1)
         return show
     return None
+
+
+# Keyword filter for mixed-genre rooms (Knuckleheads, recordBar). Mike
+# Kelly's is never filtered; the directory and Seated feeds are
+# Dead-relevant by construction.
+DEAD_TERMS = [
+    "grateful", "dead", "jerry", "garcia", "terrapin", "jgb", "shakedown",
+    "dark star", "china cat", "uncle john", "wharf rat", "playin",
+    "cornbread", "scarlet", "fire on the mountain",
+    "kc bones", "play dead", "the schwag", "jake's leg", "better off dead",
+    "dupree's diamonds", "shakedown strings",
+]
+
+
+def is_dead_related(text: str) -> bool:
+    t = (text or "").lower()
+    return any(term in t for term in DEAD_TERMS)
+
+
+def apply_window(shows: list[Show], weeks: int,
+                 today: dt.date) -> tuple[list[Show], list[Show]]:
+    lo = today - dt.timedelta(days=30)
+    hi = today + dt.timedelta(weeks=weeks)
+    kept = [s for s in shows if s.date and lo <= s.date <= hi]
+    held = [s for s in shows if s.date is None]
+    return kept, held
