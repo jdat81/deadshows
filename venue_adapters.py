@@ -138,3 +138,85 @@ def parse_recordbar_html(html: str, today: dt.date) -> list[Show]:
 def fetch_recordbar(today: dt.date) -> list[Show]:
     resp = http_get(RB_URL)
     return parse_recordbar_html(resp.text, today)
+
+
+# Mike Kelly's: plain HTTP on purpose; the HTTPS host 503s to scrapers
+# while HTTP returns the full page. The room is Dead-friendly, so the
+# orchestrator never applies the Dead filter to this source.
+MK_URL = "http://www.mikekellyswestsider.com/entertainment.html"
+MK_VENUE = "Mike Kelly's Westsider"
+_MK_HEADER_RE = re.compile(
+    r"^(january|february|march|april|may|june|july|august|september|october|"
+    r"november|december)\s+(\d{4})\s*$", re.IGNORECASE)
+_MK_ROW_RE = re.compile(r"^\s*\w{3}\.?\s+(\d{1,2})/(\d{1,2})\s*-\s*(.+)$")
+_MONTH_NUM = {name: i for i, name in enumerate(
+    ["january", "february", "march", "april", "may", "june", "july",
+     "august", "september", "october", "november", "december"], start=1)}
+
+KCLIVE_URL = "https://kclive411.com/"
+_KCLIVE_RE = re.compile(
+    r"^(\d{1,2}/\d{1,2}/\d{2,4})\s+(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)\s+)?"
+    r"(.+?)\s*@\s*mike kelly", re.IGNORECASE)
+
+
+def _mk_make(act: str, date: dt.date | None, raw: str) -> Show:
+    band = TIME_RE.sub("", act.strip()).strip(" -,")
+    return Show(band=band, date=date, raw_date=raw, venue=MK_VENUE,
+                city="Kansas City", state="MO", source="mike_kellys")
+
+
+def parse_mike_kellys_text(text: str, today: dt.date) -> list[Show]:
+    shows: list[Show] = []
+    year: int | None = None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        header = _MK_HEADER_RE.match(line)
+        if header:
+            year = int(header.group(2))
+            continue
+        row = _MK_ROW_RE.match(line)
+        if not row:
+            continue
+        month, day, acts = int(row.group(1)), int(row.group(2)), row.group(3)
+        if year is not None:
+            try:
+                date = dt.date(year, month, day)
+            except ValueError:
+                date = None
+        else:
+            date = parse_show_date(f"{month}/{day}", today)
+        for act in acts.split(" // "):
+            if act.strip():
+                shows.append(_mk_make(act, date, line))
+    return shows
+
+
+def parse_kclive411_html(html: str, today: dt.date) -> list[Show]:
+    soup = BeautifulSoup(html, "lxml")
+    shows: list[Show] = []
+    for div in soup.select("div.frm12"):
+        text = div.get_text(" ", strip=True)
+        m = _KCLIVE_RE.match(text)
+        if not m:
+            continue
+        raw, act = m.group(1), m.group(2)
+        shows.append(_mk_make(act, parse_show_date(raw, today), text))
+    return shows
+
+
+def fetch_mike_kellys(today: dt.date) -> list[Show]:
+    try:
+        resp = http_get(MK_URL)
+        soup = BeautifulSoup(resp.text, "lxml")
+        shows = parse_mike_kellys_text(soup.get_text("\n"), today)
+        if shows:
+            return shows
+        print("mike_kellys primary parsed 0 rows; trying kclive411",
+              file=sys.stderr)
+    except Exception as exc:
+        print(f"mike_kellys primary failed: {exc}; trying kclive411",
+              file=sys.stderr)
+    resp = http_get(KCLIVE_URL)
+    return parse_kclive411_html(resp.text, today)
