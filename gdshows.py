@@ -15,6 +15,7 @@ Excluded sources, on purpose:
 
 from __future__ import annotations
 
+import argparse
 import csv
 import datetime as dt
 import hashlib
@@ -338,3 +339,87 @@ def write_ics(shows: list[Show], path: str) -> None:
     lines.append("END:VCALENDAR")
     with open(path, "w", newline="") as f:
         f.write("\r\n".join(lines) + "\r\n")
+
+
+DEFAULT_STATES = sorted(FULL_STATES) + ["CO", "NV"]
+MIXED_ROOMS = {"knuckleheads", "recordbar"}
+
+
+def default_adapters(states: list[str], today: dt.date) -> list[tuple[str, object]]:
+    """Lazy imports keep gdshows importable by the adapter modules."""
+    import touring_adapters as ta
+    import venue_adapters as va
+    return [
+        ("directory", lambda: va.fetch_directory(states, today)),
+        ("knuckleheads", lambda: va.fetch_knuckleheads(today)),
+        ("recordbar", lambda: va.fetch_recordbar(today)),
+        ("mike_kellys", lambda: va.fetch_mike_kellys(today)),
+        ("seated", lambda: ta.fetch_seated_bands(today)),
+    ]
+
+
+def gather(today: dt.date, states: list[str], geocode: bool, venue_all: bool,
+           adapters: list[tuple[str, object]] | None = None
+           ) -> tuple[list[Show], list[Show], dict[str, int]]:
+    if adapters is None:
+        adapters = default_adapters(states, today)
+    all_shows: list[Show] = []
+    counts: dict[str, int] = {}
+    for name, fetch in adapters:
+        try:
+            rows = fetch()
+        except Exception as exc:
+            print(f"source {name} failed: {exc}", file=sys.stderr)
+            rows = []
+        kept_rows: list[Show] = []
+        for s in rows:
+            placed = assign_region(s, geocode=geocode)
+            if placed is None:
+                continue
+            if (name in MIXED_ROOMS and not venue_all
+                    and not is_dead_related(placed.band)):
+                continue
+            kept_rows.append(placed)
+        counts[name] = len(kept_rows)
+        all_shows.extend(kept_rows)
+    all_shows = dedupe(all_shows)
+    dated = [s for s in all_shows if s.date]
+    dated.sort(key=lambda s: (s.date, s.band.lower()))
+    undated = [s for s in all_shows if s.date is None]
+    return dated + undated, [], counts
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Aggregate Dead tribute shows.")
+    ap.add_argument("--states", default=",".join(DEFAULT_STATES),
+                    help="comma-separated state codes to query")
+    ap.add_argument("--weeks", type=int, default=26,
+                    help="look-ahead window in weeks")
+    ap.add_argument("--geocode", action="store_true",
+                    help="Nominatim fallback for unknown anchored cities")
+    ap.add_argument("--venue-all", action="store_true",
+                    help="include every show at mixed-genre KC rooms")
+    ap.add_argument("--csv", default="gd_shows.csv")
+    ap.add_argument("--ics", default="gd_shows.ics")
+    ap.add_argument("--json", default="gd_shows.json")
+    args = ap.parse_args(argv)
+
+    today = dt.date.today()
+    states = [s.strip().upper() for s in args.states.split(",") if s.strip()]
+    shows, _, counts = gather(today, states, args.geocode, args.venue_all)
+    kept, held = apply_window(shows, args.weeks, today)
+
+    generated = dt.datetime.now(dt.timezone.utc)
+    write_json(kept, held, args.json, generated)
+    write_csv(kept, args.csv)
+    write_ics(kept, args.ics)
+
+    for name, n in counts.items():
+        print(f"{name}: {n} kept", file=sys.stderr)
+    print(f"total after window: {len(kept)} shows, {len(held)} held",
+          file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
